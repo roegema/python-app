@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -eo pipefail
 ##################################################################
 # Author: Rene Oegema
 # Date: 20-02-2026
@@ -11,11 +12,11 @@
 # GLOBAL VARIABLES
 #-----------------------------------------------------------------
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
-PARENT_DIR="$(cd ${SCRIPT_DIR} && cd ../ && pwd)"
+PARENT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 SHARED_FILE="${PARENT_DIR}/shared.sh"
 SECRETS_FILE="${PARENT_DIR}/secrets.sh"
-source ${SHARED_FILE}
-source ${SECRETS_FILE}
+source "${SHARED_FILE}"
+source "${SECRETS_FILE}"
 
 CLUSTER_NAME="backstage"
 KIND_CLUSTER="kind-${CLUSTER_NAME}"
@@ -34,6 +35,7 @@ NS_CM="cert-manager"
 # Stop all other kind clusters except the one in $CLUSTER_NAME
 function stop_other_kind_clusters() {
   SetHeading "Stopping all other kind clusters"
+  local clusters cluster nodes node
 
   # Ensure CLUSTER_NAME is set
   if [[ -z "${CLUSTER_NAME:-}" ]]; then
@@ -41,48 +43,56 @@ function stop_other_kind_clusters() {
     return 1
   fi
 
-  # List all clusters known by kind
-  ALL_CLUSTERS=$(kind get clusters 2>/dev/null | tr -d '\r')
-
-  for cluster in $ALL_CLUSTERS; do
-    if [[ "$cluster" == "$CLUSTER_NAME" ]]; then
-      SetComment "Kind cluster '$cluster' is the target cluster. Not stopping."
-      continue
+  if ! clusters=$(kind get clusters); then
+    SetError "Could not list kind clusters."
+    return 1
+  fi
+  while IFS= read -r cluster; do
+    [[ -n "${cluster}" && "${cluster}" != "${CLUSTER_NAME}" ]] || continue
+    SetInfo "Stopping Kind cluster: ${cluster}"
+    if ! nodes=$(kind get nodes --name "${cluster}"); then
+      SetError "Could not list nodes for cluster '${cluster}'."
+      return 1
     fi
-
-    SetInfo "Stopping Kind cluster: $cluster"
-
-    # Get node container names for this cluster (exact, no prefix ambiguity)
-    NODES=$(kind get nodes --name "$cluster" 2>/dev/null || true)
-
-    if [[ -z "$NODES" ]]; then
-      SetComment "No nodes found for cluster '$cluster'. Skipping."
-      continue
-    fi
-
-    # Stop each node container
-    for node in $NODES; do
-      SetComment "Stopping node container: $node"
-      docker stop "$node" >/dev/null 2>&1 || true
-    done
-  done
+    while IFS= read -r node; do
+      [[ -n "${node}" ]] || continue
+      SetComment "Stopping node container: ${node}"
+      if ! docker stop "${node}" >/dev/null; then
+        SetError "Could not stop node '${node}'."
+        return 1
+      fi
+    done <<< "${nodes}"
+  done <<< "${clusters}"
 }
 
 function create_kind_cluster() {
   SetHeading "Create cluster"
-  # Check if the cluster already exists.
-  # "kind get clusters" returns only cluster names, one per line.
-  # The '^$' anchors ensure an exact match and prevent partial matches.
   SetInfo "Check existence cluster"
-  if kind get clusters | grep -q "^${CLUSTER_NAME}$"; then
-    SetComment "Cluster '${CLUSTER_NAME}' already exists. Skipping creation."
-    # Show cluster info using the correct context name.
-    kubectl cluster-info --context "${KIND_CLUSTER}"
-    return 0
+  local clusters nodes node attempt
+  if ! clusters=$(kind get clusters); then
+    SetError "Could not list kind clusters."
+    return 1
   fi
-  SetComment "Cluster '${CLUSTER_NAME}' does not exist. Creating..."
-
-  cat <<EOF | kind create cluster --name "${CLUSTER_NAME}" --config=-
+  if grep -Fxq -- "${CLUSTER_NAME}" <<< "${clusters}"; then
+    SetComment "Cluster '${CLUSTER_NAME}' already exists. Starting its nodes."
+    if ! nodes=$(docker ps -aq --filter "label=io.x-k8s.kind.cluster=${CLUSTER_NAME}"); then
+      SetError "Could not list nodes for cluster '${CLUSTER_NAME}'."
+      return 1
+    fi
+    if [[ -z "${nodes}" ]]; then
+      SetError "No nodes found for cluster '${CLUSTER_NAME}'."
+      return 1
+    fi
+    while IFS= read -r node; do
+      [[ -n "${node}" ]] || continue
+      if ! docker start "${node}" >/dev/null; then
+        SetError "Could not start node '${node}'."
+        return 1
+      fi
+    done <<< "${nodes}"
+  else
+    SetComment "Cluster '${CLUSTER_NAME}' does not exist. Creating..."
+    if ! kind create cluster --name "${CLUSTER_NAME}" --config=- <<EOF
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
@@ -102,6 +112,33 @@ nodes:
         protocol: TCP
   - role: worker
 EOF
+    then
+      SetError "Could not create cluster '${CLUSTER_NAME}'."
+      return 1
+    fi
+  fi
+
+  if ! kind export kubeconfig --name "${CLUSTER_NAME}"; then
+    SetError "Could not update kubeconfig for cluster '${CLUSTER_NAME}'."
+    return 1
+  fi
+  if ! kubectl config use-context "${KIND_CLUSTER}"; then
+    SetError "Could not select Kubernetes context '${KIND_CLUSTER}'."
+    return 1
+  fi
+
+  SetInfo "Waiting for the Kubernetes API to become ready..."
+  for ((attempt = 1; attempt <= 36; attempt++)); do
+    if kubectl --context "${KIND_CLUSTER}" --request-timeout=5s get --raw=/readyz >/dev/null 2>&1; then
+      SetComment "Kubernetes API is ready."
+      return 0
+    fi
+    if ((attempt < 36)); then
+      sleep 5
+    fi
+  done
+  SetError "Kubernetes API for '${KIND_CLUSTER}' did not become ready."
+  return 1
 }
 
 function install_nginx_controller() {
@@ -123,8 +160,7 @@ function install_nginx_controller() {
   kubectl wait \
     --for=condition=Established \
     --timeout=60s \
-    crd/ingressclasses.networking.k8s.io \
-    2>/dev/null
+    crd/ingressclasses.networking.k8s.io
 
   SetComment "Waiting for the controller Deployment to become ready..."
   kubectl rollout status \
@@ -161,7 +197,7 @@ function deploy_actions_runner_controller() {
   SetInfo "Waiting for cert-manager pods to become Ready..."
   # 180s timeout = 36 cycles x 5 seconds
   for i in {1..36}; do
-    NOT_READY=$(kubectl get pods -n ${NS_CM} --no-headers 2>/dev/null \
+    NOT_READY=$(kubectl get pods -n ${NS_CM} --no-headers \
       | awk '$2 !~ /1\/1/ || $3 != "Running"')
 
     if [[ -z "$NOT_READY" ]]; then
@@ -172,7 +208,7 @@ function deploy_actions_runner_controller() {
     sleep 5
   done
   # Final check
-  NOT_READY=$(kubectl get pods -n ${NS_CM} --no-headers 2>/dev/null \
+  NOT_READY=$(kubectl get pods -n ${NS_CM} --no-headers \
       | awk '$2 !~ /1\/1/ || $3 != "Running"')
 
   if [[ -n "$NOT_READY" ]]; then
@@ -202,8 +238,7 @@ function deploy_actions_runner_controller() {
   # Add helm repo idempotently
   # ------------------------------------------
   SetInfo "Adding Helm repo for ARC"
-  helm repo add actions-runner-controller https://actions-runner-controller.github.io/actions-runner-controller >/dev/null 2>&1 \
-    || SetComment "Helm repo already exists."
+  helm repo add actions-runner-controller https://actions-runner-controller.github.io/actions-runner-controller
   helm repo update
   # ------------------------------------------
   # Deploy / upgrade ARC idempotently
@@ -243,56 +278,57 @@ function install_argocd() {
   # 1. Add Helm repo (idempotent)
   # ------------------------------------------
   SetInfo "Adding Helm repository for ArgoCD..."
-  helm repo add argo https://argoproj.github.io/argo-helm >/dev/null 2>&1 || \
-    SetComment "Argo Helm repo already exists."
-  helm repo update
+  if ! helm repo add argo https://argoproj.github.io/argo-helm; then
+    SetError "Could not add the Argo Helm repository."
+    return 1
+  fi
+  if ! helm repo update; then
+    SetError "Could not update Helm repositories."
+    return 1
+  fi
   # ------------------------------------------
   # 2. Install/upgrade ArgoCD via Helm
   # ------------------------------------------
   SetInfo "Installing ArgoCD via Helm (idempotent)..."
-  helm upgrade --install argocd argo/argo-cd \
-    --namespace ${NS_ARGOCD} \
+  if ! helm upgrade --install argocd argo/argo-cd \
+    --kube-context "${KIND_CLUSTER}" \
+    --namespace "${NS_ARGOCD}" \
     --create-namespace \
     --wait \
-    -f ${PARENT_DIR}/charts/argocd/values-argo.yaml
+    -f "${SCRIPT_DIR}/charts/argocd/values-argo.yaml"; then
+    SetError "ArgoCD Helm deployment failed."
+    return 1
+  fi
   SetComment "ArgoCD Helm deployment completed."
   # ------------------------------------------
   # 3. Wait until ArgoCD pods are all Ready
   # ------------------------------------------
-  SetInfo "Waiting for ArgoCD pods to become Ready..."
-  for i in {1..30}; do
-    NOT_READY=""
-    # Loop through all pods in the argocd namespace
-    for POD in $(kubectl get pods -n ${NS_ARGOCD} -o name); do
-      PHASE=$(kubectl get -n ${NS_ARGOCD} $POD -o jsonpath='{.status.phase}')
-      READY=$(kubectl get -n ${NS_ARGOCD} $POD -o jsonpath='{.status.containerStatuses[*].ready}')
-      # If pod is not Running OR any container is not ready
-      if [[ "$PHASE" != "Running" || "$READY" != "true" ]]; then
-        NOT_READY="yes"
-        break
-      fi
-    done
-    if [[ -z "$NOT_READY" ]]; then
-      SetComment "All ArgoCD pods are Ready."
-      break
-    fi
-    SetComment "ArgoCD not ready yet... waiting 3s"
-    sleep 3
-  done
-  # Final timeout check
-  if [[ -n "$NOT_READY" ]]; then
-    SetError "ArgoCD pods did not become ready within timeout."
-    kubectl get pods -n ${NS_ARGOCD}
+  SetInfo "Waiting for the ArgoCD server to become ready..."
+  if ! kubectl --context "${KIND_CLUSTER}" -n "${NS_ARGOCD}" rollout status \
+    deployment/argocd-server --timeout=180s; then
+    SetError "ArgoCD server did not become ready."
     return 1
   fi
   # ------------------------------------------
   # 4. Retrieve ArgoCD admin password
   # ------------------------------------------
   SetInfo "Retrieving ArgoCD admin password..."
-  ADMIN_PASSWORD=$(kubectl -n ${NS_ARGOCD} get secret argocd-initial-admin-secret \
-    -o jsonpath="{.data.password}" | base64 --decode 2>/dev/null)
-  if [[ -z "$ADMIN_PASSWORD" ]]; then
-    SetError "Could not retrieve ArgoCD admin password."
+  local encoded_password
+  if ! encoded_password=$(kubectl --context "${KIND_CLUSTER}" -n "${NS_ARGOCD}" \
+    get secret argocd-initial-admin-secret -o jsonpath='{.data.password}'); then
+    SetError "Could not retrieve the ArgoCD initial admin secret."
+    return 1
+  fi
+  if [[ -z "${encoded_password}" ]]; then
+    SetError "The ArgoCD initial admin secret does not contain a password."
+    return 1
+  fi
+  if [[ ! "${encoded_password}" =~ ^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$ ]]; then
+    SetError "Could not decode the ArgoCD initial admin password."
+    return 1
+  fi
+  if ! ADMIN_PASSWORD=$(printf '%s' "${encoded_password}" | base64 -d) || [[ -z "${ADMIN_PASSWORD}" ]]; then
+    SetError "Could not decode the ArgoCD initial admin password."
     return 1
   fi
   SetComment "Admin password retrieved."
@@ -300,14 +336,19 @@ function install_argocd() {
   # ------------------------------------------
   # 5. Write admin user and password to the secrets file
   # ------------------------------------------
-  {
-    echo ""
-    echo "# Auto-generated ArgoCD admin token (cluster ${KIND_CLUSTER})"
-    echo "ARGOCD_USER=\"admin\""
-    echo "ARGOCD_PASSWORD=\"${ADMIN_PASSWORD}\""
-  } >> "$SECRETS_FILE"
-  SetInfo "Admin password written to: $SECRETS_FILE"
-  source $SECRETS_FILE
+  if ! {
+    printf '\n# Auto-generated ArgoCD admin password (cluster %s)\n' "${KIND_CLUSTER}"
+    printf 'ARGOCD_USER=%q\n' "admin"
+    printf 'ARGOCD_PASSWORD=%q\n' "${ADMIN_PASSWORD}"
+  } >> "${SECRETS_FILE}"; then
+    SetError "Could not write the ArgoCD admin password to '${SECRETS_FILE}'."
+    return 1
+  fi
+  SetInfo "Admin password written to: ${SECRETS_FILE}"
+  if ! source "${SECRETS_FILE}"; then
+    SetError "Could not load '${SECRETS_FILE}'."
+    return 1
+  fi
 }
 
 function argocd_bootstrap_completed() {
@@ -357,14 +398,15 @@ EOF
 #-----------------------------------------------------------------
 clear
 SetTopHeading "Setup kind cluster '${CLUSTER_NAME}'"
-cd ${SCRIPT_DIR}
+cd "${SCRIPT_DIR}"
 
-stop_other_kind_clusters
+if ! stop_other_kind_clusters; then
+  exit 1
+fi
 
-create_kind_cluster
-
-SetInfo "Set kubectl context"
-kubectl config use-context ${KIND_CLUSTER}
+if ! create_kind_cluster; then
+  exit 1
+fi
 
 install_nginx_controller
 
@@ -375,7 +417,9 @@ deploy_self_hosted_runners
 if argocd_bootstrap_completed; then
   create_app_in_argocd
 else
-  install_argocd
+  if ! install_argocd; then
+    exit 1
+  fi
   SetWarning "ArgoCD installed, but bootstrap not completed yet."
   SetWarning "➡ Add admin password to GitHub first"
   SetWarning "➡ Then run:"
