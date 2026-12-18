@@ -12,7 +12,7 @@ def info():
     return jsonify({
         'time': datetime.datetime.now().strftime("%I:%M:%S%p  on %B %d, %Y"),
         'hostname': socket.gethostname(),
-        'message': 'My update on: 18-12-2026 (wip 27, argocd plaintext)',
+        'message': 'My update on: 18-12-2026 (wip 28, test new runner-image)',
         'deployed_on': 'kubernetes'
     })
 
