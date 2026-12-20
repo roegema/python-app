@@ -62,7 +62,7 @@ helm upgrade --install --namespace actions-runner-system --create-namespace\
 Maak een Dockerfile:
 
 ```
-FROM ghcr.io/actions/actions-runner:latest
+FROM ghcr.io/actions/actions-runner:2.331.0
 
 USER root
 
@@ -81,7 +81,7 @@ RUN curl -sSL -o /usr/local/bin/yq \
 USER runner
 ```
 ```
-FROM ghcr.io/actions/actions-runner:latest
+FROM ghcr.io/actions/actions-runner:2.331.0
 
 USER root
 
