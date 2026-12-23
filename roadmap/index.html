@@ -500,6 +500,18 @@ ArgoCD
 Ingress NGINX
 </code></pre></div></td></tr></table></div>
 <hr />
+<h2 id="local-https-for-kind">Local HTTPS for Kind<a class="headerlink" href="#local-https-for-kind" title="Permanent link">&para;</a></h2>
+<p>The local sites use <code>python-app.test.com</code>, <code>argocd.test.com</code>, and <code>backstage.test.com</code>, mapped to <code>127.0.0.1</code>. Use mkcert for browser-trusted HTTPS: these <code>.test</code> names are local-only and cannot receive public Let's Encrypt certificates.</p>
+<p>The local setup uses one mkcert certificate and a <code>local-dev-tls</code> Kubernetes Secret in the <code>python</code>, <code>argocd</code>, and <code>backstage</code> namespaces. Ingress NGINX terminates TLS; traffic from the ingress to the services remains HTTP inside the cluster.</p>
+<p>From the <code>master-backstage-and-idps</code> repository root, after deploying the Kind infrastructure and Backstage:</p>
+<div class="language-bash highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span>
+<span class="normal">2</span></pre></div></td><td class="code"><div><pre><span></span><code>brew<span class="w"> </span>install<span class="w"> </span>mkcert
+./setup-local-tls.sh
+</code></pre></div></td></tr></table></div>
+<p>The script runs <code>mkcert -install</code> to trust the local CA on macOS and creates or updates the TLS Secret in each namespace. Run it again after recreating the cluster. The Python Ingress TLS change must be pushed to the remote <code>main</code> branch so ArgoCD can sync it.</p>
+<p>Add the host mappings to <code>/etc/hosts</code> if needed:</p>
+<div class="language-text highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span></pre></div></td><td class="code"><div><pre><span></span><code>127.0.0.1 python-app.test.com argocd.test.com backstage.test.com
+</code></pre></div></td></tr></table></div>
 <h1 id="phase-6-actions-runner-controller-managed-by-argocd">Phase 6 - Actions Runner Controller Managed by ArgoCD<a class="headerlink" href="#phase-6-actions-runner-controller-managed-by-argocd" title="Permanent link">&para;</a></h1>
 <h2 id="current-situation_4">Current Situation<a class="headerlink" href="#current-situation_4" title="Permanent link">&para;</a></h2>
 <p>Installed via custom scripts.</p>
