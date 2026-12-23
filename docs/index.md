@@ -9,6 +9,8 @@ The info endpoint reports the deployed image's `commit_id` and the triggering Gi
 
 # How to access the app?
 
-You can access the app by accessing this URL: `http://python-app.test.com/api/v1/info`
+You can access the app at `https://python-app.test.com/api/v1/info`.
 
-doet-ie-ut-of-doet-ie-ut-niet?
+# Roadmap
+
+See the [project roadmap](roadmap.md).
