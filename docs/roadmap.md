@@ -222,6 +222,27 @@ Ingress NGINX
 
 ---
 
+## Local HTTPS for Kind
+
+The local sites use `python-app.test.com`, `argocd.test.com`, and `backstage.test.com`, mapped to `127.0.0.1`. Use mkcert for browser-trusted HTTPS: these `.test` names are local-only and cannot receive public Let's Encrypt certificates.
+
+The local setup uses one mkcert certificate and a `local-dev-tls` Kubernetes Secret in the `python`, `argocd`, and `backstage` namespaces. Ingress NGINX terminates TLS; traffic from the ingress to the services remains HTTP inside the cluster.
+
+From the `master-backstage-and-idps` repository root, after deploying the Kind infrastructure and Backstage:
+
+```bash
+brew install mkcert
+./setup-local-tls.sh
+```
+
+The script runs `mkcert -install` to trust the local CA on macOS and creates or updates the TLS Secret in each namespace. Run it again after recreating the cluster. The Python Ingress TLS change must be pushed to the remote `main` branch so ArgoCD can sync it.
+
+Add the host mappings to `/etc/hosts` if needed:
+
+```text
+127.0.0.1 python-app.test.com argocd.test.com backstage.test.com
+```
+
 # Phase 6 - Actions Runner Controller Managed by ArgoCD
 
 ## Current Situation

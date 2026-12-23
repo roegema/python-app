@@ -29,7 +29,10 @@ ingress:
       paths:
         - path: /
           pathType: Prefix
-  tls: []
+  tls:
+    - secretName: local-dev-tls
+      hosts:
+        - python-app.test.com
 resources:
   requests:
     cpu: 50m
