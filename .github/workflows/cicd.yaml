@@ -11,6 +11,7 @@ on:
       - src/**
       - docs/**
       - mkdocs.yaml
+      - .github/workflows/cicd.yaml
 
 jobs:
   ci:
@@ -50,8 +51,14 @@ jobs:
   cd:
     needs: ci
     runs-on: python
+    concurrency:
+      group: python-app-main-deploy
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
 
       - name: Modify values file
         env:
@@ -62,7 +69,17 @@ jobs:
           yq -i '.commitId = strenv(APP_COMMIT_ID)' charts/python-app/values.yaml
           yq -i '.commitMessage = strenv(APP_COMMIT_MESSAGE)' charts/python-app/values.yaml
 
+      - name: Check for values changes
+        id: values
+        run: |
+          if git diff --quiet -- charts/python-app/values.yaml; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Commit changes
+        if: steps.values.outputs.changed == 'true'
         uses: EndBug/add-and-commit@v9
         with:
           message: "Update values.yaml with commit ${{ needs.ci.outputs.commit_id }}"
