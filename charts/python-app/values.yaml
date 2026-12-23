@@ -2,9 +2,9 @@ replicaCount: 1
 image:
   repository: roegema/python-app
   pullPolicy: IfNotPresent
-  tag: "93f47d"
-commitId: "93f47d"
-commitMessage: "Test the python runner"
+  tag: "43bcab"
+commitId: "43bcab"
+commitMessage: "Test new python runner. Modified info data with commit_id and commit_message"
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
