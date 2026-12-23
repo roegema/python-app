@@ -2,9 +2,9 @@ replicaCount: 1
 image:
   repository: roegema/python-app
   pullPolicy: IfNotPresent
-  tag: "c2e212"
-commitId: "c2e212"
-commitMessage: "Updated cicd stage names"
+  tag: "b51cca"
+commitId: "b51cca"
+commitMessage: "fix: update CI actions and remediate image vulnerabilities"
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
