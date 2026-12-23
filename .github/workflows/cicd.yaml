@@ -15,6 +15,7 @@ on:
 
 jobs:
   ci:
+    name: CI on ubuntu-latest
     runs-on: ubuntu-latest
     outputs:
       commit_id: ${{ steps.setid.outputs.commit_id }}
@@ -49,6 +50,7 @@ jobs:
             roegema/python-app:latest
 
   cd:
+    name: CD on local python runner
     needs: ci
     runs-on: python
     concurrency:
