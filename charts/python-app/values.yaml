@@ -3,6 +3,8 @@ image:
   repository: roegema/python-app
   pullPolicy: IfNotPresent
   tag: "93f47d"
+commitId: "93f47d"
+commitMessage: "Test the python runner"
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""

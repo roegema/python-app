@@ -38,6 +38,11 @@ spec:
             {{- toYaml .Values.securityContext | nindent 12 }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: APP_COMMIT_ID
+              value: {{ .Values.commitId | quote }}
+            - name: APP_COMMIT_MESSAGE
+              value: {{ .Values.commitMessage | quote }}
           ports:
             - name: http
               containerPort: {{ .Values.service.port }}

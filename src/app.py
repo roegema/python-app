@@ -1,5 +1,6 @@
 from flask import Flask, jsonify
 import datetime
+import os
 import socket
 
 
@@ -9,10 +10,13 @@ app = Flask(__name__)
 @app.route('/api/v1/info')
 
 def info():
+    now = datetime.datetime.now()
+    formatted_time = now.strftime("%I:%M:%S%p on %B %d, %Y")
     return jsonify({
-        'time': datetime.datetime.now().strftime("%I:%M:%S%p  on %B %d, %Y"),
+        'time': formatted_time,
         'hostname': socket.gethostname(),
-        'message': 'My update on: 18-12-2026 (wip 28, test new runner-image)',
+        'commit_id': os.environ.get('APP_COMMIT_ID', 'unknown'),
+        'commit_message': os.environ.get('APP_COMMIT_MESSAGE', 'unknown'),
         'deployed_on': 'kubernetes'
     })
 

@@ -54,8 +54,13 @@ jobs:
       - uses: actions/checkout@v3
 
       - name: Modify values file
+        env:
+          APP_COMMIT_ID: ${{ needs.ci.outputs.commit_id }}
+          APP_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          yq -i '.image.tag = "${{ needs.ci.outputs.commit_id }}"' charts/python-app/values.yaml
+          yq -i '.image.tag = strenv(APP_COMMIT_ID)' charts/python-app/values.yaml
+          yq -i '.commitId = strenv(APP_COMMIT_ID)' charts/python-app/values.yaml
+          yq -i '.commitMessage = strenv(APP_COMMIT_MESSAGE)' charts/python-app/values.yaml
 
       - name: Commit changes
         uses: EndBug/add-and-commit@v9
