@@ -49,7 +49,7 @@ jobs:
 
   cd:
     needs: ci
-    runs-on: self-hosted
+    runs-on: python
     steps:
       - uses: actions/checkout@v3
 
