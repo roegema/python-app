@@ -2,9 +2,9 @@ replicaCount: 1
 image:
   repository: roegema/python-app
   pullPolicy: IfNotPresent
-  tag: "0308d7"
-commitId: "0308d7"
-commitMessage: "Updated cicd workflow"
+  tag: "c2e212"
+commitId: "c2e212"
+commitMessage: "Updated cicd stage names"
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
