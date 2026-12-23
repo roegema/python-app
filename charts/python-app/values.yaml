@@ -2,9 +2,9 @@ replicaCount: 1
 image:
   repository: roegema/python-app
   pullPolicy: IfNotPresent
-  tag: "b51cca"
-commitId: "b51cca"
-commitMessage: "fix: update CI actions and remediate image vulnerabilities"
+  tag: "b3b431"
+commitId: "b3b431"
+commitMessage: "Merge pull request #1 from roegema/mkcert\n\nUse mkcert for local https"
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
