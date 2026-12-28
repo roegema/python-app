@@ -3,7 +3,7 @@
 The current setup is already stable and functional:
 
 - ✅ Kind Cluster
-- ✅ NGINX Ingress Controller
+- ✅ Traefik Controller
 - ✅ Cert Manager
 - ✅ ArgoCD
 - ✅ PostgreSQL
