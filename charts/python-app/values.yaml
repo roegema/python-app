@@ -2,9 +2,9 @@ replicaCount: 1
 image:
   repository: roegema/python-app
   pullPolicy: IfNotPresent
-  tag: "b3b431"
-commitId: "b3b431"
-commitMessage: "Merge pull request #1 from roegema/mkcert\n\nUse mkcert for local https"
+  tag: "4e7dc3"
+commitId: "4e7dc3"
+commitMessage: "Update roadmap"
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
