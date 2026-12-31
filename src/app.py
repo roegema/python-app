@@ -1,4 +1,4 @@
-from flask import Flask, jsonify
+from flask import Flask, jsonify, redirect, url_for
 import datetime
 import os
 import socket
@@ -6,6 +6,10 @@ import socket
 
 app = Flask(__name__)
 
+
+@app.route('/')
+def index():
+    return redirect(url_for('info'))
 
 @app.route('/api/v1/info')
 
