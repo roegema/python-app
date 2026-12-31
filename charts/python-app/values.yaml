@@ -2,9 +2,9 @@ replicaCount: 1
 image:
   repository: roegema/python-app
   pullPolicy: IfNotPresent
-  tag: "4e7dc3"
-commitId: "4e7dc3"
-commitMessage: "Update roadmap"
+  tag: "5e33f5"
+commitId: "5e33f5"
+commitMessage: "Merge remote-tracking branch 'origin/main'"
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
